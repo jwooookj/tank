@@ -45,8 +45,9 @@ const walls = [
 let p1,p2,bullets,gameOver,keys={};
 
 function init(){
-  p1={x:55,y:250,angle:0,hp:MAX_HP,lastShot:0,id:1};
-  p2={x:565,y:250,angle:Math.PI,hp:MAX_HP,lastShot:0,id:2};
+  // 탱크가 벽에 끼이지 않도록 초기 y좌표를 250에서 280으로 수정했습니다.
+  p1={x:55,y:280,angle:0,hp:MAX_HP,lastShot:0,id:1};
+  p2={x:565,y:280,angle:Math.PI,hp:MAX_HP,lastShot:0,id:2};
   bullets=[];gameOver=false;
   document.getElementById('msg').textContent='';
   document.getElementById('restart').style.display='none';
@@ -178,7 +179,6 @@ function drawIronFury(t){
   ctx.fillRect(8,-3,TS+6,6);
   ctx.fillStyle='#3a2810';
   ctx.fillRect(TS+4,-2,6,4);
-  // muzzle flash effect stored per bullet
   // commander hatch
   ctx.fillStyle='#6a5a40';
   ctx.beginPath();ctx.arc(-2,-2,5,0,Math.PI*2);ctx.fill();
@@ -191,7 +191,6 @@ function drawIronFury(t){
 }
 
 function drawTankHP(t){
-  // HP bar above tank
   let bw=44,bh=5,bx=t.x-bw/2,by=t.y-TS-14;
   ctx.fillStyle='#333';ctx.fillRect(bx,by,bw,bh);
   let col=t.hp===3?'#44ff88':t.hp===2?'#ffcc00':'#ff4444';
@@ -205,7 +204,6 @@ function drawTankHP(t){
 
 function drawWalls(){
   walls.forEach(w=>{
-    // concrete texture
     ctx.fillStyle='#4a4a5a';ctx.fillRect(w.x,w.y,w.w,w.h);
     ctx.fillStyle='#5a5a6a';
     for(let i=0;i<w.w;i+=10) for(let j=0;j<w.h;j+=10){
@@ -218,11 +216,14 @@ function drawWalls(){
 function update(now){
   if(gameOver)return;
   const spd=2.8,rot=0.065;
-  if(keys['w'])moveTank(p1,Math.cos(p1.angle)*spd,Math.sin(p1.angle)*spd);
-  if(keys['s'])moveTank(p1,-Math.cos(p1.angle)*spd,-Math.sin(p1.angle)*spd);
-  if(keys['a'])rotateTank(p1,-rot);
-  if(keys['d'])rotateTank(p1,rot);
-  if(keys[' '])shoot(p1,now);
+  
+  // 한글 입력 상태에서도 정상 작동하도록 keys['KeyW'] 형태로 감지합니다.
+  if(keys['KeyW'])moveTank(p1,Math.cos(p1.angle)*spd,Math.sin(p1.angle)*spd);
+  if(keys['KeyS'])moveTank(p1,-Math.cos(p1.angle)*spd,-Math.sin(p1.angle)*spd);
+  if(keys['KeyA'])rotateTank(p1,-rot);
+  if(keys['KeyD'])rotateTank(p1,rot);
+  if(keys['Space'])shoot(p1,now);
+  
   if(keys['ArrowUp'])moveTank(p2,Math.cos(p2.angle)*spd,Math.sin(p2.angle)*spd);
   if(keys['ArrowDown'])moveTank(p2,-Math.cos(p2.angle)*spd,-Math.sin(p2.angle)*spd);
   if(keys['ArrowLeft'])rotateTank(p2,-rot);
@@ -254,7 +255,6 @@ function update(now){
         document.getElementById('msg').textContent=w+' 승리! 🏆';
         document.getElementById('restart').style.display='inline-block';
       }
-      // explosion particles
       for(let i=0;i<8;i++) bullets.push({
         x:hit.x,y:hit.y,vx:(Math.random()-.5)*4,vy:(Math.random()-.5)*4,
         owner:-1,bounces:99,life:25,trail:[],exp:true
@@ -267,7 +267,6 @@ function update(now){
 
 function draw(){
   ctx.clearRect(0,0,W,H);
-  // background grid
   ctx.strokeStyle='#ffffff06';ctx.lineWidth=1;
   for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
   for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
@@ -276,21 +275,18 @@ function draw(){
   drawSteelSpecter(p1);drawTankHP(p1);
   drawIronFury(p2);drawTankHP(p2);
 
-  // bullets + trails
   bullets.forEach(b=>{
     if(b.exp){
       ctx.beginPath();ctx.arc(b.x,b.y,4,0,Math.PI*2);
       ctx.fillStyle=`rgba(255,${150+b.life*4},0,${b.life/25})`;
       ctx.fill();return;
     }
-    // trail
     b.trail.forEach((pt,i)=>{
       let a=i/b.trail.length*0.4;
       ctx.beginPath();ctx.arc(pt.x,pt.y,BR*(i/b.trail.length),0,Math.PI*2);
       ctx.fillStyle=b.owner===1?`rgba(100,255,180,${a})`:`rgba(255,180,80,${a})`;
       ctx.fill();
     });
-    // bullet
     ctx.beginPath();ctx.arc(b.x,b.y,BR,0,Math.PI*2);
     ctx.fillStyle=b.owner===1?'#44ffaa':'#ffaa44';
     ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=12;
@@ -303,11 +299,12 @@ function draw(){
 
 function loop(now){update(now);draw();requestAnimationFrame(loop);}
 
+// 키보드 입력을 e.code 기반으로 기록하도록 수정했습니다.
 document.addEventListener('keydown',e=>{
-  keys[e.key]=true;
-  if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
+  keys[e.code]=true;
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
 });
-document.addEventListener('keyup',e=>{keys[e.key]=false;});
+document.addEventListener('keyup',e=>{keys[e.code]=false;});
 
 init();requestAnimationFrame(loop);
 </script>
