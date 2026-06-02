@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>탱크 배틀</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#1a1a2e; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; font-family:'Segoe UI',sans-serif; color:#fff; }
+h1 { font-size:1.8rem; margin-bottom:8px; letter-spacing:2px; color:#f0c040; text-shadow:0 0 10px #f0c04088; }
+#info { display:flex; justify-content:space-between; width:620px; margin-bottom:8px; font-size:0.85rem; }
+.p1info { color:#7ecfaa; }
+.p2info { color:#c8a060; }
+canvas { border:3px solid #444; border-radius:4px; background:#2a2a3e; }
+#msg { margin-top:12px; font-size:1.3rem; font-weight:bold; min-height:2rem; color:#f0c040; }
+#restart { margin-top:8px; padding:8px 24px; background:#f0c040; color:#1a1a2e; border:none; border-radius:20px; font-size:1rem; font-weight:bold; cursor:pointer; display:none; }
+#restart:hover { background:#ffd700; }
+#controls { margin-top:10px; font-size:0.75rem; color:#888; text-align:center; }
+</style>
+</head>
+<body>
+<h1>🎮 탱크 배틀</h1>
+<div id="info">
+  <span class="p1info">🟢 Steel Specter: WASD 이동 | Space 발사 | <span id="hp1">❤️❤️❤️</span></span>
+  <span class="p2info">🟠 Iron Fury: 방향키 이동 | Enter 발사 | <span id="hp2">❤️❤️❤️</span></span>
+</div>
+<canvas id="c" width="620" height="500"></canvas>
+<div id="msg"></div>
+<button id="restart" onclick="init()">다시 시작</button>
+<div id="controls">포탄은 벽에 최대 2회 튕깁니다 | 장전 시간: 0.5초</div>
+
+<script>
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+const W = 620, H = 500;
+const TS = 22, BR = 5, BS = 5, MAX_HP = 3, RELOAD = 500;
+
+const walls = [
+  {x:100,y:80,w:20,h:120},{x:220,y:50,w:160,h:20},{x:490,y:80,w:20,h:120},
+  {x:60,y:220,w:120,h:20},{x:245,y:180,w:20,h:140},{x:355,y:180,w:20,h:140},
+  {x:430,y:220,w:120,h:20},{x:100,y:350,w:160,h:20},{x:355,y:350,w:160,h:20},
+  {x:225,y:390,w:160,h:20},{x:0,y:0,w:W,h:10},{x:0,y:H-10,w:W,h:10},
+  {x:0,y:0,w:10,h:H},{x:W-10,y:0,w:10,h:H}
+];
+
+let p1,p2,bullets,gameOver,keys={};
+
+function init(){
+  p1={x:55,y:250,angle:0,hp:MAX_HP,lastShot:0,id:1};
+  p2={x:565,y:250,angle:Math.PI,hp:MAX_HP,lastShot:0,id:2};
+  bullets=[];gameOver=false;
+  document.getElementById('msg').textContent='';
+  document.getElementById('restart').style.display='none';
+  updateHP();
+}
+
+function updateHP(){
+  document.getElementById('hp1').textContent='❤️'.repeat(p1.hp)+'🖤'.repeat(MAX_HP-p1.hp);
+  document.getElementById('hp2').textContent='❤️'.repeat(p2.hp)+'🖤'.repeat(MAX_HP-p2.hp);
+}
+
+function rectCollide(rx,ry,rw,rh,px,py,pr){
+  let cx=Math.max(rx,Math.min(px,rx+rw));
+  let cy=Math.max(ry,Math.min(py,ry+rh));
+  return (cx-px)**2+(cy-py)**2<pr*pr;
+}
+
+function rotateTank(t,da){
+  t.angle=(t.angle+da+Math.PI*2)%(Math.PI*2);
+}
+function moveTank(t,dx,dy){
+  let nx=t.x+dx,ny=t.y+dy,blocked=false;
+  for(let w of walls) if(rectCollide(w.x,w.y,w.w,w.h,nx,ny,TS)){blocked=true;break;}
+  if(!blocked){t.x=nx;t.y=ny;}
+}
+
+function shoot(t,now){
+  if(now-t.lastShot<RELOAD)return;
+  t.lastShot=now;
+  bullets.push({
+    x:t.x+Math.cos(t.angle)*(TS+2),y:t.y+Math.sin(t.angle)*(TS+2),
+    vx:Math.cos(t.angle)*BS,vy:Math.sin(t.angle)*BS,
+    owner:t.id,bounces:0,life:220,trail:[]
+  });
+}
+
+// Draw Steel Specter (P1) - green camo angular tank
+function drawSteelSpecter(t){
+  ctx.save();ctx.translate(t.x,t.y);ctx.rotate(t.angle);
+  // tracks
+  ctx.fillStyle='#2a3a2a';
+  ctx.fillRect(-TS-4,-TS-3,TS*2+8,7);
+  ctx.fillRect(-TS-4,TS-4,TS*2+8,7);
+  // track links
+  ctx.strokeStyle='#1a2a1a';ctx.lineWidth=1;
+  for(let i=-TS;i<TS;i+=5){
+    ctx.beginPath();ctx.moveTo(i,-TS-3);ctx.lineTo(i,-TS+4);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(i,TS-4);ctx.lineTo(i,TS+3);ctx.stroke();
+  }
+  // hull - angular green camo
+  ctx.fillStyle='#3d5a3d';
+  ctx.beginPath();
+  ctx.moveTo(-TS+4,-TS+2);ctx.lineTo(TS-4,-TS);ctx.lineTo(TS,-TS+4);
+  ctx.lineTo(TS,TS-4);ctx.lineTo(TS-4,TS);ctx.lineTo(-TS+4,TS);
+  ctx.lineTo(-TS,TS-4);ctx.lineTo(-TS,-TS+4);ctx.closePath();ctx.fill();
+  // camo patches
+  ctx.fillStyle='#2d4a2d';
+  ctx.fillRect(-8,-10,14,8);ctx.fillRect(4,4,12,7);ctx.fillRect(-14,2,8,6);
+  ctx.fillStyle='#4a6a4a';
+  ctx.fillRect(-4,-4,8,6);ctx.fillRect(6,-8,8,5);
+  // turret base
+  ctx.fillStyle='#4a7a4a';
+  ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#3a6a3a';ctx.lineWidth=1.5;ctx.stroke();
+  // turret box
+  ctx.fillStyle='#3d6a3d';
+  ctx.fillRect(-5,-8,16,16);
+  // main gun
+  ctx.fillStyle='#2a4a2a';
+  ctx.fillRect(8,-3,TS+4,6);
+  ctx.fillStyle='#1a3a1a';
+  ctx.fillRect(TS+2,-2,6,4);
+  // sensor/scope
+  ctx.fillStyle='#88ffaa';
+  ctx.fillRect(-2,-6,5,4);
+  ctx.fillStyle='#00ff88';
+  ctx.beginPath();ctx.arc(0,-4,2,0,Math.PI*2);ctx.fill();
+  // label
+  ctx.fillStyle='#aaffcc';
+  ctx.font='bold 5px Arial';ctx.textAlign='center';
+  ctx.fillText('STEEL',0,2);ctx.fillText('SPECTER',0,8);
+  ctx.restore();
+}
+
+// Draw Iron Fury (P2) - tan/brown urban tank
+function drawIronFury(t){
+  ctx.save();ctx.translate(t.x,t.y);ctx.rotate(t.angle);
+  // tracks
+  ctx.fillStyle='#4a3a2a';
+  ctx.fillRect(-TS-4,-TS-3,TS*2+8,7);
+  ctx.fillRect(-TS-4,TS-4,TS*2+8,7);
+  // track links
+  ctx.strokeStyle='#3a2a1a';ctx.lineWidth=1;
+  for(let i=-TS;i<TS;i+=5){
+    ctx.beginPath();ctx.moveTo(i,-TS-3);ctx.lineTo(i,-TS+4);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(i,TS-4);ctx.lineTo(i,TS+3);ctx.stroke();
+  }
+  // hull - pixelated tan/brown
+  ctx.fillStyle='#7a6040';
+  ctx.beginPath();
+  ctx.moveTo(-TS+4,-TS+2);ctx.lineTo(TS-4,-TS);ctx.lineTo(TS,-TS+4);
+  ctx.lineTo(TS,TS-4);ctx.lineTo(TS-4,TS);ctx.lineTo(-TS+4,TS);
+  ctx.lineTo(-TS,TS-4);ctx.lineTo(-TS,-TS+4);ctx.closePath();ctx.fill();
+  // pixel camo patches
+  ctx.fillStyle='#5a4830';
+  for(let [px2,py2,pw,ph] of [[-12,-8,6,6],[2,-12,8,5],[8,4,6,8],[-6,6,10,5]]){
+    ctx.fillRect(px2,py2,pw,ph);
+  }
+  ctx.fillStyle='#8a7050';
+  for(let [px2,py2,pw,ph] of [[-4,-6,8,5],[6,-4,7,6],[-10,2,6,5]]){
+    ctx.fillRect(px2,py2,pw,ph);
+  }
+  // number 7
+  ctx.fillStyle='#ccaa70';
+  ctx.font='bold 9px Arial';ctx.textAlign='center';
+  ctx.fillText('7',-6,4);
+  // turret base
+  ctx.fillStyle='#8a7050';
+  ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#6a5040';ctx.lineWidth=1.5;ctx.stroke();
+  // turret box
+  ctx.fillStyle='#7a6040';
+  ctx.fillRect(-5,-8,16,16);
+  // pixel deco on turret
+  ctx.fillStyle='#5a4830';
+  ctx.fillRect(-4,-7,4,3);ctx.fillRect(6,4,5,3);
+  // main gun - longer
+  ctx.fillStyle='#5a4830';
+  ctx.fillRect(8,-3,TS+6,6);
+  ctx.fillStyle='#3a2810';
+  ctx.fillRect(TS+4,-2,6,4);
+  // muzzle flash effect stored per bullet
+  // commander hatch
+  ctx.fillStyle='#6a5a40';
+  ctx.beginPath();ctx.arc(-2,-2,5,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#8a7050';ctx.lineWidth=1;ctx.stroke();
+  // label
+  ctx.fillStyle='#ffddaa';
+  ctx.font='bold 5px Arial';ctx.textAlign='center';
+  ctx.fillText('IRON',0,2);ctx.fillText('FURY',0,8);
+  ctx.restore();
+}
+
+function drawTankHP(t){
+  // HP bar above tank
+  let bw=44,bh=5,bx=t.x-bw/2,by=t.y-TS-14;
+  ctx.fillStyle='#333';ctx.fillRect(bx,by,bw,bh);
+  let col=t.hp===3?'#44ff88':t.hp===2?'#ffcc00':'#ff4444';
+  ctx.fillStyle=col;ctx.fillRect(bx,by,bw*(t.hp/MAX_HP),bh);
+  ctx.strokeStyle='#555';ctx.lineWidth=1;ctx.strokeRect(bx,by,bw,bh);
+  let name=t.id===1?'STEEL SPECTER':'IRON FURY';
+  ctx.fillStyle=t.id===1?'#7ecfaa':'#c8a060';
+  ctx.font='bold 6px Arial';ctx.textAlign='center';
+  ctx.fillText(name,t.x,by-2);
+}
+
+function drawWalls(){
+  walls.forEach(w=>{
+    // concrete texture
+    ctx.fillStyle='#4a4a5a';ctx.fillRect(w.x,w.y,w.w,w.h);
+    ctx.fillStyle='#5a5a6a';
+    for(let i=0;i<w.w;i+=10) for(let j=0;j<w.h;j+=10){
+      if((i+j)%20===0) ctx.fillRect(w.x+i,w.y+j,9,9);
+    }
+    ctx.strokeStyle='#6a6a7a';ctx.lineWidth=1;ctx.strokeRect(w.x,w.y,w.w,w.h);
+  });
+}
+
+function update(now){
+  if(gameOver)return;
+  const spd=2.8,rot=0.065;
+  if(keys['w'])moveTank(p1,Math.cos(p1.angle)*spd,Math.sin(p1.angle)*spd);
+  if(keys['s'])moveTank(p1,-Math.cos(p1.angle)*spd,-Math.sin(p1.angle)*spd);
+  if(keys['a'])rotateTank(p1,-rot);
+  if(keys['d'])rotateTank(p1,rot);
+  if(keys[' '])shoot(p1,now);
+  if(keys['ArrowUp'])moveTank(p2,Math.cos(p2.angle)*spd,Math.sin(p2.angle)*spd);
+  if(keys['ArrowDown'])moveTank(p2,-Math.cos(p2.angle)*spd,-Math.sin(p2.angle)*spd);
+  if(keys['ArrowLeft'])rotateTank(p2,-rot);
+  if(keys['ArrowRight'])rotateTank(p2,rot);
+  if(keys['Enter'])shoot(p2,now);
+
+  bullets=bullets.filter(b=>{
+    b.trail.push({x:b.x,y:b.y});
+    if(b.trail.length>8)b.trail.shift();
+    b.x+=b.vx;b.y+=b.vy;b.life--;
+    if(b.life<=0)return false;
+    let bx=b.bounces;
+    for(let w of walls){
+      if(rectCollide(w.x,w.y,w.w,w.h,b.x,b.y,BR)){
+        if(bx>=2)return false;
+        let fromLeft=b.x<w.x||b.x>w.x+w.w;
+        if(fromLeft)b.vx*=-1;else b.vy*=-1;
+        b.bounces++;b.x+=b.vx*2;b.y+=b.vy*2;break;
+      }
+    }
+    let hit=null;
+    if(b.owner!==p1.id&&Math.hypot(b.x-p1.x,b.y-p1.y)<TS)hit=p1;
+    if(b.owner!==p2.id&&Math.hypot(b.x-p2.x,b.y-p2.y)<TS)hit=p2;
+    if(hit){
+      hit.hp--;updateHP();
+      if(hit.hp<=0){
+        gameOver=true;
+        let w=hit===p1?'🟠 IRON FURY':'🟢 STEEL SPECTER';
+        document.getElementById('msg').textContent=w+' 승리! 🏆';
+        document.getElementById('restart').style.display='inline-block';
+      }
+      // explosion particles
+      for(let i=0;i<8;i++) bullets.push({
+        x:hit.x,y:hit.y,vx:(Math.random()-.5)*4,vy:(Math.random()-.5)*4,
+        owner:-1,bounces:99,life:25,trail:[],exp:true
+      });
+      return false;
+    }
+    return true;
+  });
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  // background grid
+  ctx.strokeStyle='#ffffff06';ctx.lineWidth=1;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+  drawWalls();
+  drawSteelSpecter(p1);drawTankHP(p1);
+  drawIronFury(p2);drawTankHP(p2);
+
+  // bullets + trails
+  bullets.forEach(b=>{
+    if(b.exp){
+      ctx.beginPath();ctx.arc(b.x,b.y,4,0,Math.PI*2);
+      ctx.fillStyle=`rgba(255,${150+b.life*4},0,${b.life/25})`;
+      ctx.fill();return;
+    }
+    // trail
+    b.trail.forEach((pt,i)=>{
+      let a=i/b.trail.length*0.4;
+      ctx.beginPath();ctx.arc(pt.x,pt.y,BR*(i/b.trail.length),0,Math.PI*2);
+      ctx.fillStyle=b.owner===1?`rgba(100,255,180,${a})`:`rgba(255,180,80,${a})`;
+      ctx.fill();
+    });
+    // bullet
+    ctx.beginPath();ctx.arc(b.x,b.y,BR,0,Math.PI*2);
+    ctx.fillStyle=b.owner===1?'#44ffaa':'#ffaa44';
+    ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=12;
+    ctx.fill();ctx.shadowBlur=0;
+    if(b.bounces>0){
+      ctx.strokeStyle='#ffffff88';ctx.lineWidth=1;ctx.stroke();
+    }
+  });
+}
+
+function loop(now){update(now);draw();requestAnimationFrame(loop);}
+
+document.addEventListener('keydown',e=>{
+  keys[e.key]=true;
+  if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
+});
+document.addEventListener('keyup',e=>{keys[e.key]=false;});
+
+init();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
